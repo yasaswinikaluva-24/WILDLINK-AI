@@ -116,7 +116,7 @@ Open `http://127.0.0.1:5173`.
 
 ---
 
-- **Testing:** `38` backend tests (`test_module1.py`–`test_module8_production.py`, `test_global_expansion.py`, `test_multistage_detection.py`) and `8` frontend Vitest suite tests (`App.test.jsx`).
+- **Testing:** `39` backend tests (`test_module1.py`–`test_module8_production.py`, `test_global_expansion.py`, `test_multistage_detection.py`) and `8` frontend Vitest suite tests (`App.test.jsx`).
 
 ---
 

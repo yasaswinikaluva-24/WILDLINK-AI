@@ -347,3 +347,114 @@ def test_render_deployment_readiness_db_guard_api_only_and_docker_context(
             tokens = stripped.split()[1:-1]
             for src in tokens:
                 assert (backend_dir / src).exists(), f"Missing Dockerfile COPY source: {src}"
+
+
+def test_api_only_startup_without_cv2_or_torch_and_full_ai_retention(tmp_path: Path) -> None:
+    """Regresses Render API-only startup without cv2/torch while keeping full AI support intact."""
+    import os
+    import subprocess
+    import sys
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    import re
+
+    req_api_lines = [
+        line.strip().lower()
+        for line in (backend_dir / "requirements-api.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    req_api_pkgs = {re.split(r"[><=!~\[\s]", line, maxsplit=1)[0] for line in req_api_lines}
+    for heavy_pkg in (
+        "opencv-python",
+        "opencv-python-headless",
+        "torch",
+        "torchvision",
+        "ultralytics",
+        "onnx",
+        "onnx2torch",
+        "open-clip-torch",
+        "timm",
+    ):
+        assert heavy_pkg not in req_api_pkgs
+
+    # Spawn a fresh interpreter blocking cv2 and AI packages to simulate requirements-api.txt
+    isolated_db = tmp_path / "render_api_only.db"
+    probe_script = """
+import importlib.abc, sys
+from io import BytesIO
+from pathlib import Path
+from PIL import Image
+
+BLOCKED = {"cv2", "torch", "torchvision", "ultralytics", "onnx", "onnx2torch", "open_clip", "timm"}
+
+class _BlockFinder(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if fullname.split(".")[0] in BLOCKED:
+            raise ModuleNotFoundError(f"No module named {fullname!r}")
+        return None
+
+sys.meta_path.insert(0, _BlockFinder())
+
+from app.main import app
+from app.ai.image_quality import analyze_image_quality
+from fastapi.testclient import TestClient
+
+buf = BytesIO()
+Image.new("RGB", (140, 100), (30, 110, 45)).save(buf, format="JPEG")
+img_bytes = buf.getvalue()
+
+# Image quality fallback also works safely even if cv2 is absent
+q = analyze_image_quality(pil_image=Image.open(BytesIO(img_bytes)))
+assert q.width == 140 and q.height == 100
+
+with TestClient(app) as client:
+    h = client.get("/health")
+    assert h.status_code == 200
+    h_json = h.json()
+    assert h_json["status"] == "ok"
+    assert h_json["database"] == "connected"
+    assert h_json["ai_detection_enabled"] is False
+    assert h_json["detector_pipeline_mode"] == "api_only"
+    assert h_json["risk_model_loaded"] is True
+
+    geo = client.get("/api/v1/geography/boundaries")
+    assert geo.status_code == 200
+    assert len(geo.json()["features"]) > 100
+
+    up = client.post(
+        "/api/v1/detections/upload",
+        files={"file": ("cam.jpg", img_bytes, "image/jpeg")},
+    )
+    assert up.status_code == 503
+    assert "API-only mode" in up.json()["detail"]
+
+assert not any(mod in sys.modules for mod in BLOCKED), (
+    f"Blocked heavy modules were imported: {[m for m in BLOCKED if m in sys.modules]}"
+)
+"""
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(backend_dir)
+    env["AI_DETECTION_ENABLED"] = "false"
+    env["DETECTOR_PIPELINE_MODE"] = "api_only"
+    env["YOLO_PRELOAD_ON_STARTUP"] = "true"
+    env["YOLO_AUTO_DOWNLOAD"] = "false"
+    env["SEED_SAMPLE_DATA_ON_STARTUP"] = "false"
+    env["DATABASE_URL"] = f"sqlite:///{isolated_db.as_posix()}"
+
+    proc = subprocess.run(
+        [sys.executable, "-c", probe_script],
+        env=env,
+        cwd=str(backend_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"API-only isolated subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+    # Verify full AI mode retains image processing imports cleanly in the standard runtime
+    from app.ai.image_quality import analyze_image_quality
+
+    rgb_img = Image.new("RGB", (160, 120), (45, 130, 50))
+    report = analyze_image_quality(pil_image=rgb_img)
+    assert report.width == 160
+    assert "cv2" in sys.modules

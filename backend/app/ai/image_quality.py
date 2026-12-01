@@ -6,9 +6,48 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 from PIL import Image
+
+
+def _compute_gray_blur_and_saturation(
+    rgb: np.ndarray,
+) -> tuple[np.ndarray, float, np.ndarray]:
+    """Compute grayscale array, Laplacian focus score, and HSV saturation channel.
+
+    Uses OpenCV lazily when available; falls back to pure-NumPy math in
+    lightweight API-only environments where opencv is omitted.
+    """
+    try:
+        import cv2  # type: ignore[import-not-found]
+
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        sat = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)[:, :, 1]
+        return gray, blur_score, sat
+    except ImportError:
+        rgb_f = rgb.astype(np.float64)
+        gray = np.clip(
+            np.rint(0.299 * rgb_f[:, :, 0] + 0.587 * rgb_f[:, :, 1] + 0.114 * rgb_f[:, :, 2]),
+            0,
+            255,
+        ).astype(np.uint8)
+        gray_f = gray.astype(np.float64)
+        if gray_f.shape[0] >= 3 and gray_f.shape[1] >= 3:
+            lap = (
+                gray_f[:-2, 1:-1]
+                + gray_f[2:, 1:-1]
+                + gray_f[1:-1, :-2]
+                + gray_f[1:-1, 2:]
+                - 4.0 * gray_f[1:-1, 1:-1]
+            )
+            blur_score = float(lap.var())
+        else:
+            blur_score = 0.0
+        cmax = rgb_f.max(axis=2)
+        cmin = rgb_f.min(axis=2)
+        sat = np.where(cmax > 0, ((cmax - cmin) / np.maximum(cmax, 1e-6)) * 255.0, 0.0)
+        return gray, blur_score, sat.astype(np.uint8)
 
 
 @dataclass(frozen=True)
@@ -46,10 +85,8 @@ def analyze_image_quality(
 
     rgb = np.asarray(pil_image.convert("RGB"))
     height, width = int(rgb.shape[0]), int(rgb.shape[1])
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    gray, blur_score, sat_channel = _compute_gray_blur_and_saturation(rgb)
 
-    # Laplacian variance measures high-frequency focus/blur
-    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     brightness_mean = float(gray.mean())
     contrast_std = float(gray.std())
 
@@ -72,13 +109,12 @@ def analyze_image_quality(
     # Heuristic signal for flat digital illustrations / cartoons vs natural sensor noise:
     # Real camera photos carry continuous luminance micro-gradients; vector/flat illustrations
     # tend to have high exact-pixel-gradient-zero fraction AND vivid/high-saturation uniform fills.
-    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     dx = np.abs(np.diff(gray.astype(np.int16), axis=1))
     dy = np.abs(np.diff(gray.astype(np.int16), axis=0))
     flat_ratio = float((np.mean(dx == 0) + np.mean(dy == 0)) / 2.0)
     dark_bg_ratio = float(np.mean(np.all(rgb < 18, axis=2)))
     non_black_flat_ratio = max(0.0, flat_ratio - dark_bg_ratio * 0.90)
-    high_sat_ratio = float(np.mean(hsv[:, :, 1] > 170))
+    high_sat_ratio = float(np.mean(sat_channel > 170))
     # Pure white/uniform studio canvas ratio (very common in clip-art / drawings)
     white_bg_ratio = float(np.mean(np.all(rgb > 246, axis=2)))
     illustration_hint = min(
