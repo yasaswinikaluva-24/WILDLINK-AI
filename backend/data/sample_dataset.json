@@ -1,0 +1,221 @@
+{
+  "dataset_label": "SYNTHETIC_DEVELOPMENT_DATASET",
+  "is_synthetic": true,
+  "data_source": "synthetic_dev_seed",
+  "description": "Clearly labelled synthetic sample dataset for WILDLINK AI Module 1 development and testing only. Not real historical wildlife-collision data.",
+  "road_segments": [
+    {
+      "code": "WL-SEG-01",
+      "name": "Mudumalai Forest Highway KM 10-14",
+      "corridor_name": "Nilgiri Biosphere Elephant Corridor",
+      "start_lat": 11.5842,
+      "start_lng": 76.5418,
+      "end_lat": 11.6015,
+      "end_lng": 76.5634,
+      "geometry": [
+        [11.5842, 76.5418],
+        [11.5901, 76.5492],
+        [11.5958, 76.5561],
+        [11.6015, 76.5634]
+      ],
+      "speed_limit_kmh": 50,
+      "habitat_type": "tropical_dry_deciduous",
+      "baseline_risk_level": "high",
+      "historical_incident_count": 14,
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "code": "WL-SEG-02",
+      "name": "Bandipur Night-Closure Buffer KM 4-8",
+      "corridor_name": "Bandipur-Nagarhole Crossing",
+      "start_lat": 11.6624,
+      "start_lng": 76.6251,
+      "end_lat": 11.6788,
+      "end_lng": 76.6475,
+      "geometry": [
+        [11.6624, 76.6251],
+        [11.6682, 76.6330],
+        [11.6735, 76.6401],
+        [11.6788, 76.6475]
+      ],
+      "speed_limit_kmh": 40,
+      "habitat_type": "dense_woodland",
+      "baseline_risk_level": "critical",
+      "historical_incident_count": 23,
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "code": "WL-SEG-03",
+      "name": "Wayanad Foothill Bypass KM 2-6",
+      "corridor_name": "Western Ghats Riparian Passage",
+      "start_lat": 11.6980,
+      "start_lng": 76.2610,
+      "end_lat": 11.7145,
+      "end_lng": 76.2832,
+      "geometry": [
+        [11.6980, 76.2610],
+        [11.7034, 76.2685],
+        [11.7090, 76.2758],
+        [11.7145, 76.2832]
+      ],
+      "speed_limit_kmh": 60,
+      "habitat_type": "riparian_grassland",
+      "baseline_risk_level": "medium",
+      "historical_incident_count": 7,
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "code": "WL-SEG-04",
+      "name": "Sigur Plateau Approach KM 1-4",
+      "corridor_name": "Moyar Valley Grazing Trail",
+      "start_lat": 11.5512,
+      "start_lng": 76.6780,
+      "end_lat": 11.5640,
+      "end_lng": 76.6955,
+      "geometry": [
+        [11.5512, 76.6780],
+        [11.5576, 76.6868],
+        [11.5640, 76.6955]
+      ],
+      "speed_limit_kmh": 70,
+      "habitat_type": "scrub_savanna",
+      "baseline_risk_level": "low",
+      "historical_incident_count": 2,
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    }
+  ],
+  "cameras": [
+    {
+      "camera_code": "CAM-WL-01",
+      "name": "Mudumalai North Checkpost Camera",
+      "road_segment_code": "WL-SEG-01",
+      "latitude": 11.5901,
+      "longitude": 76.5492,
+      "capture_mode": "image_upload",
+      "status": "active",
+      "notes": "Synthetic camera station for image-upload testing along elephant crossing.",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "camera_code": "CAM-WL-02",
+      "name": "Mudumalai Curve Trap-Cam",
+      "road_segment_code": "WL-SEG-01",
+      "latitude": 11.5982,
+      "longitude": 76.5594,
+      "capture_mode": "image_upload",
+      "status": "active",
+      "notes": "Synthetic roadside camera near blind curve.",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "camera_code": "CAM-WL-03",
+      "name": "Bandipur Waterhole Culvert Station",
+      "road_segment_code": "WL-SEG-02",
+      "latitude": 11.6682,
+      "longitude": 76.6330,
+      "capture_mode": "image_upload",
+      "status": "active",
+      "notes": "Synthetic high-priority station near seasonal waterhole.",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "camera_code": "CAM-WL-04",
+      "name": "Wayanad Bridge Reporting Point",
+      "road_segment_code": "WL-SEG-03",
+      "latitude": 11.7034,
+      "longitude": 76.2685,
+      "capture_mode": "manual_station",
+      "status": "active",
+      "notes": "Synthetic ranger manual reporting point.",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "camera_code": "CAM-WL-05",
+      "name": "Sigur East Solar Trap-Cam",
+      "road_segment_code": "WL-SEG-04",
+      "latitude": 11.5576,
+      "longitude": 76.6868,
+      "capture_mode": "image_upload",
+      "status": "maintenance",
+      "notes": "Synthetic camera currently flagged for maintenance.",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    }
+  ],
+  "detections": [
+    {
+      "source_type": "image_upload",
+      "camera_code": "CAM-WL-01",
+      "road_segment_code": "WL-SEG-01",
+      "species": "elephant",
+      "animal_count": 2,
+      "confidence": 0.91,
+      "bbox": [[120, 180, 410, 440]],
+      "image_path": null,
+      "latitude": 11.5901,
+      "longitude": 76.5492,
+      "notes": "[SYNTHETIC SAMPLE] Two elephants approaching road shoulder.",
+      "reported_by": "seed_loader",
+      "observed_at": "2026-11-20T18:15:00Z",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    },
+    {
+      "source_type": "manual_report",
+      "camera_code": null,
+      "road_segment_code": "WL-SEG-02",
+      "species": "spotted_deer",
+      "animal_count": 5,
+      "confidence": null,
+      "bbox": null,
+      "image_path": null,
+      "latitude": 11.6735,
+      "longitude": 76.6401,
+      "notes": "[SYNTHETIC SAMPLE] Ranger manual incident report: herd crossing at dusk.",
+      "reported_by": "Ranger_Patrol_02",
+      "observed_at": "2026-11-21T18:45:00Z",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    }
+  ],
+  "risk_predictions": [
+    {
+      "road_segment_code": "WL-SEG-02",
+      "detection_index": 1,
+      "risk_score": 0.87,
+      "risk_level": "critical",
+      "weather_condition": "fog",
+      "time_of_day": "dusk",
+      "visibility_meters": 60,
+      "model_version": "synthetic_seed_placeholder",
+      "contributing_factors": [
+        "dusk_low_visibility",
+        "high_historical_corridor_incidents",
+        "herd_crossing_reported"
+      ],
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed",
+      "predicted_at": "2026-11-21T18:46:00Z"
+    }
+  ],
+  "alerts": [
+    {
+      "road_segment_code": "WL-SEG-02",
+      "risk_prediction_index": 0,
+      "severity": "critical",
+      "title": "[SYNTHETIC] Critical Collision Risk at Bandipur KM 4-8",
+      "message": "Synthetic test alert: Dusk herd sighting combined with foggy visibility on WL-SEG-02.",
+      "status": "active",
+      "is_synthetic": true,
+      "data_source": "synthetic_dev_seed"
+    }
+  ]
+}

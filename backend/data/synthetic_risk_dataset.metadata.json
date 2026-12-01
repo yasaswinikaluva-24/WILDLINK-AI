@@ -1,0 +1,14 @@
+{
+  "dataset_label": "SYNTHETIC_DEVELOPMENT_DATASET",
+  "data_source": "synthetic_dev_risk_dataset_v1",
+  "is_synthetic": true,
+  "n_samples": 600,
+  "seed": 42,
+  "class_distribution": {
+    "High": 277,
+    "Critical": 106,
+    "Moderate": 201,
+    "Low": 16
+  },
+  "warning": "SYNTHETIC DEVELOPMENT DATASET ONLY. Do not treat rows or evaluation metrics derived from this file as verified historical wildlife-collision data."
+}

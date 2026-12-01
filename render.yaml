@@ -1,0 +1,42 @@
+# Render Blueprint for WILDLINK AI FastAPI Backend
+# Note on Free Tier RAM: Render Free web services provide 512 MB RAM and an ephemeral filesystem.
+# Because PyTorch + Ultralytics YOLO + Scikit-learn often exceed 512 MB RAM during inference,
+# use a 2 GB+ plan (e.g. Render Standard or Hugging Face Spaces 16 GB Docker tier) for reliable YOLO inference,
+# and pair with external managed PostgreSQL (Neon/Supabase) + Cloudflare R2/S3 (STORAGE_BACKEND=s3).
+
+services:
+  - type: web
+    name: wildlink-ai-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: SEED_SAMPLE_DATA_ON_STARTUP
+        value: "false"
+      - key: AUTO_TRAIN_RISK_MODEL_ON_STARTUP
+        value: "true"
+      - key: YOLO_AUTO_DOWNLOAD
+        value: "true"
+      - key: YOLO_PRELOAD_ON_STARTUP
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: s3
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: S3_BUCKET_NAME
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false

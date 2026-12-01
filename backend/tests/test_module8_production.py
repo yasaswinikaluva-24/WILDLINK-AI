@@ -1,0 +1,219 @@
+"""Module 8 production readiness tests: Postgres URL normalization, S3 adapter, CORS & configs."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.ai.detector import (
+    DETECTION_LIMITATIONS,
+    SUPPORTED_YOLO_ANIMAL_CLASSES,
+    DetectedAnimalObject,
+    YoloInferenceOutput,
+)
+from app.config import settings, validate_cors_origins
+from app.database import Base, create_db_engine, get_db, normalize_database_url
+from app.main import create_app
+from app.models import Detection
+from app.seed import seed_sample_data
+
+
+def _jpeg_bytes() -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (180, 120), color=(25, 110, 40)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_postgres_url_normalization_and_production_cors_guard() -> None:
+    """PostgreSQL URLs normalize to psycopg v3 and production forbids wildcard CORS."""
+    assert (
+        normalize_database_url("postgres://user:pass@db.example.com:5432/wildlink")
+        == "postgresql+psycopg://user:pass@db.example.com:5432/wildlink"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pass@db.example.com:5432/wildlink")
+        == "postgresql+psycopg://user:pass@db.example.com:5432/wildlink"
+    )
+    assert normalize_database_url("sqlite:///./data/wildlink.db") == "sqlite:///./data/wildlink.db"
+
+    assert validate_cors_origins(["https://wildlink.vercel.app"], is_production=True) == [
+        "https://wildlink.vercel.app"
+    ]
+    with pytest.raises(ValueError, match="no '\\*'"):
+        validate_cors_origins(["*"], is_production=True)
+    with pytest.raises(ValueError, match="no '\\*'"):
+        validate_cors_origins([], is_production=True)
+
+
+def test_s3_storage_adapter_uploads_and_cleans_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifies S3/R2 storage persistence flow and temp inference file cleanup."""
+    from app.services import detection_service, image_storage
+
+    uploaded_calls: list[dict[str, object]] = []
+
+    class _FakeS3Client:
+        def put_object(self, **kwargs):
+            uploaded_calls.append(kwargs)
+
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: _FakeS3Client())
+    monkeypatch.setattr(
+        image_storage,
+        "settings",
+        replace(
+            settings,
+            storage_backend="s3",
+            s3_bucket_name="wildlink-bucket",
+            s3_endpoint_url="https://account.r2.cloudflarestorage.com",
+            s3_access_key_id="test-key",
+            s3_secret_access_key="test-secret",
+            s3_key_prefix="uploads",
+        ),
+    )
+
+    db_file = tmp_path / "test_s3.db"
+    test_engine = create_db_engine(f"sqlite:///{db_file.as_posix()}")
+    TestingSessionLocal = sessionmaker(
+        autocommit=False, autoflush=False, bind=test_engine, class_=Session
+    )
+    import app.models  # noqa: F401
+
+    Base.metadata.create_all(bind=test_engine)
+    with TestingSessionLocal() as db:
+        seed_sample_data(db)
+
+    from app.ai import risk_model as risk_model_module
+
+    risk_model_module.risk_model_service.load_or_train(
+        dataset_path=tmp_path / "synthetic_risk.csv",
+        model_path=tmp_path / "artifacts" / "risk_model.joblib",
+        metadata_path=tmp_path / "artifacts" / "risk_model_metadata.json",
+        allowed_dir=tmp_path / "artifacts",
+        auto_train=True,
+    )
+
+    seen_temp_paths: list[Path] = []
+
+    class _FakeDetector:
+        def detect_image(self, image_path: Path, *, confidence_threshold: float | None = None):
+            seen_temp_paths.append(image_path)
+            assert image_path.exists()
+            return YoloInferenceOutput(
+                detections=[
+                    DetectedAnimalObject("elephant", "elephant", 0.9, [10, 10, 80, 80], True)
+                ],
+                ignored_non_animal_classes=[],
+                unsupported_classes_seen=[],
+                confidence_threshold=confidence_threshold or 0.35,
+                model_name="yolov8n.pt",
+                model_type="ultralytics_yolo",
+                supported_classes=SUPPORTED_YOLO_ANIMAL_CLASSES,
+                limitations=DETECTION_LIMITATIONS,
+            )
+
+    monkeypatch.setattr(
+        "app.api.v1.detections.process_image_detection_upload",
+        lambda db, **kwargs: detection_service.process_image_detection_upload(
+            db, detector=_FakeDetector(), **kwargs
+        ),
+    )
+
+    test_app = create_app(enable_lifespan=False)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    test_app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(test_app) as client:
+        resp = client.post(
+            "/api/v1/detections/upload",
+            files={"file": ("elephant.jpg", _jpeg_bytes(), "image/jpeg")},
+            data={"camera_id": "1"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(uploaded_calls) == 1
+        assert uploaded_calls[0]["Bucket"] == "wildlink-bucket"
+        assert str(uploaded_calls[0]["Key"]).startswith("uploads/")
+        assert len(seen_temp_paths) == 1
+        assert not seen_temp_paths[0].exists()  # Temp file cleaned up after YOLO inference
+
+        # Health endpoint exposes storage & model readiness without leaking secrets
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_json = health.json()
+        assert "risk_model_loaded" in h_json
+        assert "yolo_model_loaded" in h_json
+
+    with TestingSessionLocal() as db:
+        det = db.get(Detection, body["stored_detection_ids"][0])
+        assert det is not None
+        assert det.image_path == str(uploaded_calls[0]["Key"])
+
+    test_engine.dispose()
+
+
+def test_s3_missing_credentials_fails_with_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing S3 credentials under STORAGE_BACKEND=s3 fail explicitly with 503."""
+    from app.services import image_storage
+
+    monkeypatch.setattr(
+        image_storage,
+        "settings",
+        replace(
+            settings,
+            storage_backend="s3",
+            s3_bucket_name="",
+            s3_access_key_id="",
+            s3_secret_access_key="",
+        ),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        image_storage.validate_and_store_upload(
+            _jpeg_bytes(),
+            filename="cam.jpg",
+            content_type="image/jpeg",
+            storage_backend="s3",
+        )
+    assert exc.value.status_code == 503
+
+
+def test_deployment_configuration_files_present_and_valid() -> None:
+    """Verifies vercel.json, render.yaml, Dockerfile, and .env.example exist and stay valid."""
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    vercel_path = repo_root / "frontend" / "vercel.json"
+    render_path = repo_root / "render.yaml"
+    dockerfile_path = repo_root / "backend" / "Dockerfile"
+    env_example_path = repo_root / "backend" / ".env.example"
+
+    assert vercel_path.exists()
+    vercel_cfg = json.loads(vercel_path.read_text(encoding="utf-8"))
+    assert vercel_cfg["rewrites"][0]["destination"] == "/index.html"
+
+    assert render_path.exists()
+    assert "healthCheckPath: /health" in render_path.read_text(encoding="utf-8")
+
+    assert dockerfile_path.exists()
+    assert "uvicorn app.main:app" in dockerfile_path.read_text(encoding="utf-8")
+
+    assert env_example_path.exists()
+    env_text = env_example_path.read_text(encoding="utf-8")
+    assert "DATABASE_URL=" in env_text
+    assert "STORAGE_BACKEND=" in env_text

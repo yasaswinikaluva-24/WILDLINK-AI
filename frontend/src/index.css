@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-moss-50 text-slate-900 font-sans antialiased;
+  }
+}
+
+/* Ensure Leaflet map tiles and controls align cleanly inside Tailwind containers */
+.leaflet-container {
+  font-family: inherit;
+  z-index: 1;
+}
+
+.wildlink-fade-in {
+  animation: wildlinkFadeIn 220ms ease-out;
+}
+
+@keyframes wildlinkFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
