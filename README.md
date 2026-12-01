@@ -1,175 +1,295 @@
-# WILDLINK AI — Wildlife Road-Collision Prediction & Prevention System
+<div align="center">
 
-WILDLINK AI is a full-stack conservation and road-safety decision-support platform built across **Modules 1–8**:
+# WILDLINK AI
 
-- **Frontend:** React + Vite + Tailwind CSS + Leaflet + Recharts (`frontend/`)
-- **Backend API:** Python + FastAPI + SQLAlchemy (`backend/`)
-- **AI Modules:** Multi-stage Wildlife Detection (`MDV6-yolov10-c.pt` localization + Google SpeciesNet v4.0.2a 2,498-taxon classification, with configurable `YOLOE` / `BioCLIP` / `YOLOv8n` adapters and uncertainty gates) + Scikit-learn `RandomForestClassifier` situational risk estimation
-- **Persistence:** SQLite for local development; PostgreSQL (`psycopg` v3) + S3-compatible object storage (Cloudflare R2 / AWS S3 / Supabase Storage) for cloud production
+### Global Wildlife Road-Safety Intelligence & Corridor Prevention Platform
+
+[![Live Website](https://img.shields.io/badge/Live_Website-Vercel-0F766E?style=for-the-badge&logo=vercel&logoColor=white)](https://wildlink-ai-frontend.vercel.app)
+[![Backend API](https://img.shields.io/badge/Backend_API-Render-1E293B?style=for-the-badge&logo=render&logoColor=white)](https://wildlink-ai-api.onrender.com)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-yasaswinikaluva--24%2FWILDLINK--AI-064E3B?style=for-the-badge&logo=github&logoColor=white)](https://github.com/yasaswinikaluva-24/WILDLINK-AI)
+
+[![React](https://img.shields.io/badge/Frontend-React_18_%2B_Vite-15803D?style=flat-square&logo=react)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI_%2B_SQLAlchemy_2-047857?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/Production_DB-PostgreSQL_(psycopg_v3)-336791?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Container-Docker-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+
+</div>
 
 ---
 
-## Architecture Overview
+## Live Demo & Important Links
+
+| Resource | URL | Current Runtime Notes |
+| :--- | :--- | :--- |
+| **Live Website (Frontend SPA)** | https://wildlink-ai-frontend.vercel.app | React + Vite SPA hosted on Vercel with SPA route rewrites and offline-bundled typography |
+| **Backend API (Production)** | https://wildlink-ai-api.onrender.com | FastAPI Docker service on Render (`GET /health`, interactive docs at `/docs`) |
+| **GitHub Repository** | https://github.com/yasaswinikaluva-24/WILDLINK-AI | Full source code across frontend, backend API, AI modules, Docker, and test suites |
+
+> [!IMPORTANT]
+> **Production AI Inference & Data Transparency Notice:**
+> - **AI Detection Disabled in Free Cloud Tier:** On the hosted Render Free tier (`512 MB RAM`), automated image detection is intentionally **disabled** (`AI_DETECTION_ENABLED=false`, `DETECTOR_PIPELINE_MODE=api_only`) to prevent Out-Of-Memory crashes. Uploading images to `POST /api/v1/detections/upload` in this free deployment returns a structured `HTTP 503` notice, while all core APIs (Dashboard, Interactive Map, Global Geography & Boundaries, Incident Reporting & Review, Risk Estimation, Prevention Intelligence, and Analytics) operate normally. Full multi-stage MegaDetector v6 + Google SpeciesNet v4.0.2a inference runs locally when external model weights are present or on a **2 GB+ RAM** host.
+> - **Data Provenance Separation:** WILDLINK AI strictly separates **verified real incident records**, **unverified community reports**, **AI image detections**, and **synthetic development/demo records**. Baseline corridor risk scores come from a synthetic-trained `RandomForestClassifier` (`rf_risk_v1.0_synthetic`), not validated historical crash datasets.
+
+---
+
+## Project Introduction
+
+**WILDLINK AI** is a full-stack conservation and road-safety decision-support platform designed to help wildlife rangers, highway engineers, transport authorities, and conservation researchers monitor wildlife–vehicle collision corridors, review field incident reports, estimate situational corridor risk, and prioritize engineering mitigation interventions across any country worldwide.
+
+Built across eight progressive engineering modules plus a Global Geographic Expansion, Multi-Stage Wildlife AI Detection Lab, and Responsive UI Polish layer, the platform pairs a conservation-focused React/Leaflet dashboard with a PostgreSQL-ready FastAPI backend and S3-compatible upload storage.
+
+---
+
+## Problem Statement
+
+Wildlife–vehicle collisions fragment sensitive habitats, cause preventable biodiversity loss (affecting megafauna, carnivores, ungulates, and regional fauna), and create severe road-safety hazards for motorists. Traditional monitoring workflows often suffer from three gaps:
+
+1. **Fragmented, Region-Locked Data:** Existing tools frequently hardcode a single country or regional hierarchy, making cross-border corridor planning and global reporting brittle.
+2. **Blurred Data Provenance:** Mixing unverified community sightings, synthetic demonstration baselines, AI camera outputs, and ranger-verified collision records undermines operational trust and skews hotspot analytics.
+3. **Unreliable Single-Stage Wildlife Vision Models:** Generic COCO detectors (such as standard YOLOv8n) support only 10 animal classes and routinely mislabel unsupported regional species—for instance, classifying tigers or leopards as domestic dogs—creating false alerts or misleading ecological logs.
+
+---
+
+## Objectives
+
+- Provide a **globally extensible spatial hierarchy** supporting every continent, ISO country boundary, and diverse national administrative structures (with or without sub-national districts).
+- Maintain **strict provenance boundaries** separating verified incidents, unverified field submissions, AI detections, and synthetic development records across all metrics and charts.
+- Pair **human-in-the-loop incident review** and duplicate spatial/temporal detection with rule-based prevention recommendation tracking (`proposed` → `under_review` → `approved` → `implemented`).
+- Upgrade wildlife image analysis to a **safety-gated multi-stage localization and taxonomic identification pipeline** locally, while providing a **crash-proof `api_only` cloud fallback** within strict 512 MB free-tier memory constraints.
+- Deliver an accessible, low-friction conservation UI featuring bundled offline fonts, collapsible global cascading filters, and an optional **Dark Night Map** monitoring mode.
+
+---
+
+## Key Features
+
+- **Conservation Operations Dashboard:** Displays active station counts, verified vs. pending/duplicate incident KPIs, global telemetry coverage across continents, registered external connector provenance, corridor risk tables, historical hotspots, and recent detections.
+- **Interactive Wildlife Risk Map:** Built on Leaflet with **Natural Earth 1:110m Admin 0 country boundaries (`174` polygons served locally from GeoJSON)**, risk-colored corridor polylines (`Low`, `Moderate`, `High`, `Critical`), monitoring stations, verified vs. unverified incident filters, clustered historical hotspots, `"Zoom to World"` view reset, and a scoped **Standard / Dark Night Map** basemap toggle.
+- **Collapsible Cascading Global Filter Bar:** Filters telemetry across Continent, ISO Country, Admin Region, District/County, Park/Reserve, Corridor, Species, and Date range—with an accessible collapse toggle showing active filter summary pills while keeping data provenance banners visible.
+- **Incident Management & Review Workflow:** Supports manual coordinate/corridor reporting, automatic spatiotemporal duplicate flagging (`500m` / `120 min` configurable window), and audited human review transitions (`submitted` → `under_review` → `verified` / `rejected`) that trigger corridor risk re-estimation upon verification.
+- **Situational Risk Scoring (Module 2):** Computes explainable corridor risk scores and top contributing factors using a checksum-verified Scikit-learn `RandomForestClassifier` (`artifacts/risk_model.joblib`, trained on synthetic development data for baseline estimation).
+- **Prevention Intelligence:** Analyzes verified evidence vs. synthetic baselines per corridor, enforces minimum-evidence guardrails before recommending mitigation measures (e.g., wildlife underpasses, thermal speed-warning signage, fencing, canopy bridges), and tracks human approval statuses.
+- **Multi-Stage AI Detection Lab (Local / 2 GB+ Runtime):** Separates animal localization (MegaDetector v6 Compact) from taxonomic classification (Google SpeciesNet v4.0.2a), evaluates blur/low-light/empty frames and illustration signatures, abstains cleanly with `"Unknown species — insufficient visual evidence"`, and prevents artwork or AI outputs from creating verified collision incidents.
+
+---
+
+## System Architecture
 
 ```text
-[Vercel SPA (React + Vite)]
-   │  VITE_API_BASE_URL=https://<backend-host>
-   ▼
-[FastAPI Backend (Docker / Render 2GB+ or HF Spaces)]
-   ├──► [Managed PostgreSQL (Neon / Supabase)]   (road_segments, cameras, detections,
-   │                                              risk_predictions, alerts, wildlife_incidents,
-   │                                              prevention_recommendations)
-   ├──► [S3 / Cloudflare R2 (STORAGE_BACKEND=s3)] (sanitized UUID image uploads)
-   └──► [AI Engines]
-         ├── Scikit-learn RandomForest (artifacts/risk_model.joblib + SHA-256 metadata)
-         ├── Stage 1 Localizer: MegaDetector v6 Compact (artifacts/MDV6-yolov10-c.pt, 5.49 MB)
-         └── Stage 2 Classifier: Google SpeciesNet v4.0.2a (artifacts/speciesnet/, 214 MB, 2,498 taxa)
+┌────────────────────────────────────────────────────────────────────────────┐
+│                   Vercel Frontend SPA (React + Vite + Tailwind)            │
+│   Pages: Dashboard · Interactive Map · Detection Lab · Incidents ·         │
+│          Analytics · Prevention Intelligence                               │
+│   Typography: Self-hosted @fontsource/inter & @fontsource/jetbrains-mono   │
+└───────────────────────────────────────┬────────────────────────────────────┘
+                                        │ HTTPS JSON / Multipart (CORS Scoped)
+                                        ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│               Render Docker Backend (FastAPI + Uvicorn, 0.0.0.0:$PORT)     │
+│                                                                            │
+│  ┌──────────────────────────────────┐   ┌───────────────────────────────┐  │
+│  │ Core REST & Geospatial Engines   │   │ Wildlife Detection Gate       │  │
+│  │ • Global Geography + Boundaries  │   │ • Production Free (512 MB):   │  │
+│  │ • Incident Review + Deduplication│   │   api_only -> HTTP 503 safe   │  │
+│  │ • Prevention Recommendations     │   │   fallback (no PyTorch/cv2)   │  │
+│  │ • RandomForest Risk Scoring      │   │ • Local / 2 GB+ Host:         │  │
+│  │   (artifacts/risk_model.joblib)  │   │   Stage 1: MDV6-yolov10-c.pt  │  │
+│  └────────────────┬─────────────────┘   │   Stage 2: SpeciesNet v4.0.2a │  │
+│                   │                     └───────────────┬───────────────┘  │
+└───────────────────┼─────────────────────────────────────┼──────────────────┘
+                    ▼                                     ▼
+   ┌─────────────────────────────────┐     ┌─────────────────────────────────┐
+   │ Persistent Database             │     │ Object / External Model Storage │
+   │ • Prod: PostgreSQL (psycopg v3) │     │ • Uploads: S3 / Cloudflare R2   │
+   │ • Dev:  SQLite (wildlink.db)    │     │ • Weights: External Volume/Disk │
+   └─────────────────────────────────┘     └─────────────────────────────────┘
 ```
 
 ---
 
-## Local Development
+## Technology Stack
 
-### 1. Backend
+| Layer | Technologies Used |
+| :--- | :--- |
+| **Frontend** | React `18.3`, Vite `5.4`, React Router `6`, Tailwind CSS `3.4`, Leaflet & React-Leaflet `4.2`, Recharts `2.13`, Lucide Icons, `@fontsource/inter`, `@fontsource/jetbrains-mono` |
+| **Backend API** | Python `3.11+`, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy `2.0`, `python-multipart`, `python-dotenv`, Pillow |
+| **Database & Storage** | SQLite (local development), PostgreSQL via `psycopg[binary]` (production), `boto3` (S3 / Cloudflare R2 / Supabase Storage adapter) |
+| **Risk ML Engine** | `scikit-learn`, `numpy`, `scipy`, `joblib` (`RandomForestClassifier` with SHA-256 artifact metadata verification) |
+| **Vision AI Pipeline** *(Local / 2 GB+)* | Ultralytics (`MDV6-yolov10-c.pt` Stage 1 localizer; optional `YOLOE`), PyTorch + `onnx2torch` (`Google SpeciesNet v4.0.2a`), OpenCV (`cv2` lazy-loaded; NumPy fallback), optional `open-clip-torch` (`BioCLIP`) |
+| **Testing & Infrastructure** | `pytest`, `httpx`, Vitest (`jsdom`, `@testing-library/react`), Docker (`python:3.11-slim`), Render Blueprint (`render.yaml`), Vercel (`vercel.json`) |
+
+---
+
+## Global Geographic Coverage Design
+
+WILDLINK AI models geographic context globally without forcing rigid country-specific administrative templates:
+
+- **Adaptive Hierarchy (`geographic_regions`):** Supports `World → Continent → Country (ISO 3166-1 alpha-2/alpha-3) → Admin Region → District/County → Park/Reserve → Wildlife Corridor → Road Segment`. Nations without district tiers attach corridors, parks, or raw coordinate incidents directly under their ISO country node.
+- **Bundled Vector Boundaries:** Country polygons are served directly from `backend/data/ne_110m_admin_0_countries.geojson` (**Natural Earth 1:110m Admin 0 Countries**, Public Domain) via `GET /api/v1/geography/boundaries`, working without external GIS rate limits.
+- **Map Basemaps & Attribution:**
+  - *Standard Map (default):* OpenStreetMap Standard tiles (`© OpenStreetMap contributors`).
+  - *Dark Night Map:* CARTO Dark Matter tiles (`© OpenStreetMap contributors © CARTO`, non-commercial/prototyping fair-use tier; requires a commercial CARTO license for high-volume commercial deployments).
+- **Global Coverage Transparency (`GET /api/v1/geography/coverage`):** Separately counts countries with verified real incidents, countries containing synthetic seed records only, unverified real reports, and registered lawful connector metadata (Natural Earth bundled active; OpenStreetMap Overpass, WDPA, GBIF tracked as unconfigured interfaces requiring explicit licensing).
+
+---
+
+## AI Detection Lab & Current Limitations
+
+### Cloud Free-Tier Status (`wildlink-ai-api.onrender.com`)
+- **Production Cloud Inference is Currently Disabled:** Render's Free Web Service plan provides **512 MB RAM** and an ephemeral filesystem. Empirical process telemetry shows:
+  - **API-only runtime** (`FastAPI + SQLAlchemy + RandomForest risk_model.joblib`, zero PyTorch/OpenCV): **`173.2–179.5 MB` RSS** — fits safely inside 512 MB.
+  - **Stage 1 (`MDV6-yolov10-c.pt` via PyTorch) alone:** **`502.6–506.8 MB` Peak RSS** (`1,497.6 MB` virtual commit) — saturates the 512 MB limit on a single frame without any species classifier loaded.
+  - **Full Multi-Stage (`MegaDetector v6 + SpeciesNet v4.0.2a`):** **`709.9–804.2 MB` Peak RSS** (`1,808.9 MB` virtual commit) — causes OOM termination (`Exit 137`) on 512 MB instances.
+- Because `render.yaml` deploys in `api_only` mode (`AI_DETECTION_ENABLED=false`, optional slim build via `requirements-api.txt` omitting `torch`/`ultralytics`/`cv2`), **`POST /api/v1/detections/upload` on the deployed Render Free backend safely returns `HTTP 503`** instead of crashing the API or returning fabricated wildlife predictions.
+
+### Multi-Stage Architecture (Available Locally / on 2 GB+ Hosts)
+When external model weights are provided locally or mounted via `MODEL_STORAGE_DIR` on a **2 GB+ RAM** instance:
+1. **Stage 1 Localization (`MDV6-yolov10-c.pt`, `5.49 MB`):** Separates `animal` detections from `person` and `vehicle` distractors.
+2. **Stage 2 Taxonomic Identification (`Google SpeciesNet v4.0.2a`, `214 MB`, `2,498` taxonomic labels mapped across `873` WILDLINK codes):** Evaluates each localized crop independently (verified coverage includes tiger, leopard, lion, elephant, deer, sambar, spotted deer, wild boar, bear, zebra, giraffe, rhino, moose, kangaroo, and domestic contrast classes).
+3. **Safety, Quality & Provenance Guardrails:**
+   - Ambiguous crops, coarse taxonomic rollups (`mammalia class`, `felidae family`, `blank`), low-light/severely blurred crops, or unavailable classifiers return **`"Unknown species — insufficient visual evidence"`** instead of forcing an incorrect COCO class.
+   - Digital illustrations/clipart/uniform-canvas images are flagged via quality checks (`is_illustration_detected`) and blocked from polluting wildlife telemetry, corridor risk updates, or automated alerts.
+   - AI detections remain strictly separate from verified `wildlife_incidents`.
+
+### Known System Limitations
+- Live cloud wildlife image detection does **not** execute on the free Render deployment; it requires either a **2 GB+ RAM server** with external weights or a separate remote inference worker.
+- Module 2's `RandomForestClassifier` (`risk_model_metadata.json`) is trained on synthetic development data (`rf_risk_v1.0_synthetic`) and is a situational heuristic—not a validated forecast of real collision probabilities.
+- Optional animal face-region overlays (`face_bbox`) require switching Stage 1 to `LOCALIZER_BACKEND=yoloe` (which pulls external CLIP text encoder weights); under default `MDV6-yolov10-c.pt`, `face_bbox` is omitted (`null`).
+- Module 6 prevention recommendations are rule-based engineering prompts requiring field verification before construction or policy action.
+
+---
+
+## Backend API
+
+All core routes (prefixed `/api/v1` except `/health`) are verified in `backend/app/api/v1/`:
+
+| Group | Method & Endpoint | Purpose |
+| :--- | :--- | :--- |
+| **Health** | `GET /health` | DB connectivity, storage backend, risk model readiness, `ai_detection_enabled`, `detector_pipeline_mode` |
+| **Geography & Species** | `GET /api/v1/geography/continents`, `/countries`, `/regions`, `/filters`, `/coverage`, `/boundaries`, `GET /api/v1/species` | Global hierarchy, cascading filter options, coverage counts, Natural Earth GeoJSON (`174` countries), and species hazard profiles |
+| **Infrastructure** | `GET /api/v1/cameras`, `GET /api/v1/road-segments` | Monitoring station metadata and monitored road corridor definitions |
+| **Risk Scoring** | `POST /api/v1/risk/predict`, `GET /api/v1/risk/road-segments` | Scikit-learn situational corridor risk prediction and latest corridor assessments |
+| **Incidents** | `GET /api/v1/incidents`, `GET /incidents/{id}`, `POST /incidents`, `PATCH /incidents/{id}`, `POST /incidents/{id}/review` | Reporting, duplicate checks, edits, and audited ranger review workflow |
+| **Analytics** | `GET /api/v1/analytics/summary`, `/hotspots`, `/trends` | Verified vs. unverified vs. synthetic KPI breakdowns, spatial clusters, and time/species trends |
+| **Prevention** | `GET /api/v1/prevention/recommendations`, `GET /recommendations/{id}`, `POST /analyze/{road_segment_id}`, `PATCH /recommendations/{id}/status`, `GET /summary` | Evidence-gated mitigation analysis and approval lifecycle tracking |
+| **Detections** | `POST /api/v1/detections/upload`, `GET /api/v1/detections` | Wildlife image detection (`503` in `api_only` mode; active locally / 2 GB+ host) and detection history |
+| **Integrations** | `GET /api/v1/integrations/sources`, `POST /api/v1/integrations/incidents/import` | Registered dataset source metadata and structured import validation/ingestion |
+
+---
+
+## Installation & Setup
+
+### Prerequisites
+- **Python `3.11+`** (tested on Python `3.11` Docker & `3.14` Windows `.venv`)
+- **Node.js `18+` / `20+`** and `npm`
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/yasaswinikaluva-24/WILDLINK-AI.git
+cd WILDLINK-AI
+```
+
+### 2. Backend Setup (Local API + Optional Full AI Weights)
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+
+# Choose either lightweight API-only dependencies OR full local AI runtime:
+pip install -r requirements.txt          # Full stack (requires external weights for live vision AI)
+# pip install -r requirements-api.txt  # Lightweight API-only stack (no PyTorch / OpenCV)
+
 copy .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+- **Note on Local AI Weights:** Large weights (`MDV6-yolov10-c.pt` and Google `SpeciesNet v4.0.2a`) are intentionally excluded from GitHub (`.gitignore` / `.dockerignore`). Place external weights in `backend/artifacts/` (or point `MODEL_STORAGE_DIR`, `MEGADETECTOR_MODEL_PATH`, and `SPECIESNET_DIR` to your model folder) for local Detection Lab runs, or set `AI_DETECTION_ENABLED=false` and `DETECTOR_PIPELINE_MODE=api_only` to run lightweight API-only mode.
 
-### 2. Frontend
+### 3. Frontend Setup
 ```powershell
 cd frontend
 npm install
 copy .env.example .env
 npm run dev
 ```
-Open `http://127.0.0.1:5173`.
+Open `http://127.0.0.1:5173` in your browser (`VITE_API_BASE_URL=http://127.0.0.1:8000`).
 
----
-
-## Cloud Deployment Guide (Module 8)
-
-> **Important Deployment Status Note:** This repository includes complete production deployment configurations (`frontend/vercel.json`, `backend/Dockerfile`, `render.yaml`, `backend/.env.example`), PostgreSQL driver support (`psycopg[binary]`), and S3/R2 storage support (`boto3`). Live cloud deployment requires pushing the repo to GitHub and authenticating your Vercel, Render (or Docker host), PostgreSQL, and R2/S3 accounts.
-
-### 1. Managed Database (Neon or Supabase PostgreSQL)
-- Provision a PostgreSQL database (e.g., **Neon** 1 GB free tier or **Supabase** 500 MB free tier).
-- Copy the connection string (`postgresql://USER:PASSWORD@HOST:5432/DB?sslmode=require`).
-- `backend/app/database.py` automatically normalizes `postgres://` and `postgresql://` to `postgresql+psycopg://`, enables `pool_pre_ping=True`, and recycles idle connections (`pool_recycle=300`) so serverless Postgres sleep wakeups recover cleanly.
-- Tables are initialized non-destructively via `Base.metadata.create_all(..., checkfirst=True)` on startup. Set `SEED_SAMPLE_DATA_ON_STARTUP=false` in production so synthetic sample rows are not seeded into live field databases.
-
-### 2. Persistent Image Storage (Cloudflare R2 or AWS S3)
-- Cloud PaaS container filesystems (e.g., Render Free) are **ephemeral**—local files are wiped on restart/redeploy.
-- Set `STORAGE_BACKEND=s3` and configure:
-  - `S3_BUCKET_NAME`
-  - `S3_ENDPOINT_URL` (for Cloudflare R2: `https://<account_id>.r2.cloudflarestorage.com`)
-  - `S3_REGION` (`auto` for R2)
-  - `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (stored as cloud secret env vars, never committed)
-- Uploaded images are validated, re-encoded into UUID filenames, uploaded to object storage, run through YOLO via a temporary file that is immediately deleted in a `finally` block, and recorded by key in `detections.image_path`.
-
-### 3. Backend Deployment (Render / Docker Host)
-- **Measured RAM & Render Free (`512 MB`) API-Only Mode:**
-  - Measured resident memory without PyTorch (`AI_DETECTION_ENABLED=false`, `DETECTOR_PIPELINE_MODE=api_only`): **`179.5 MB` RSS** (FastAPI + PostgreSQL + Natural Earth + RandomForest risk model), which fits safely within Render Free's **512 MB RAM**.
-  - Measured resident memory with `MegaDetector v6 (MDV6-yolov10-c.pt)` + `Google SpeciesNet v4.0.2a` loaded and running inference: **`709.9–804.2 MB` RSS (`~1.8 GB` virtual commit)** — exceeding 512 MB RAM.
-  - Because `render.yaml` defaults to `AI_DETECTION_ENABLED=false` and `DETECTOR_PIPELINE_MODE=api_only`, all non-vision APIs (Dashboard, Global Map, Natural Earth boundaries, Incidents, Risk Estimation, Prevention, Analytics) operate safely on Render Free while `POST /api/v1/detections/upload` returns an explicit `503` API-only notice.
-  - Optionally pass `--build-arg INSTALL_AI_DEPS=false` to [backend/Dockerfile](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/backend/Dockerfile) to build a slimmer container via [requirements-api.txt](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/backend/requirements-api.txt).
-  - For live multi-stage SpeciesNet + MegaDetector inference on Render, upgrade to a **2 GB+ RAM plan** (e.g., Render Standard 2 GB) with an attached Persistent Disk, mount external model weights outside GitHub (`MODEL_STORAGE_DIR`, `MEGADETECTOR_MODEL_PATH`, `SPECIESNET_DIR`), and set `AI_DETECTION_ENABLED=true`, `DETECTOR_PIPELINE_MODE=multistage`.
-- **Render Blueprint Settings ([render.yaml](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/render.yaml)):**
-  - `runtime: docker`, `rootDir: backend`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`, server bound via `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`.
-  - When `ENVIRONMENT=production`, `validate_production_database_url` rejects local SQLite unless `ALLOW_SQLITE_IN_PRODUCTION=true`, and `validate_cors_origins` rejects empty/wildcard (`*`) `CORS_ORIGINS`. `DEFAULT_CORS_ORIGINS` and `render.yaml` explicitly permit both `https://wildlink-ai-frontend.vercel.app` and `https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app` alongside local development origins.
-
-### 4. Frontend Deployment (Vercel)
-- Deploy the `frontend/` directory to Vercel (`frontend/vercel.json` configures Vite build, SPA catch-all rewrites so refreshing `/map`, `/detections`, `/incidents`, `/analytics`, `/prevention` never returns `404`, and security headers).
-- Set `VITE_API_BASE_URL` in Vercel Project Settings → Environment Variables to your public backend URL (no trailing slash).
-
----
-
-## Operational Runbook & Backups
-
-- **Health & Readiness Check:** `GET /health` verifies SQLite/PostgreSQL connectivity (`SELECT 1`) and returns `environment`, `storage_backend`, `risk_model_loaded`, and `yolo_model_loaded`.
-- **Logging & Secrets:** Structured logs are emitted to stdout/stderr; secrets (`DATABASE_URL`, `S3_SECRET_ACCESS_KEY`) must only reside in cloud secret managers or gitignored `.env` files.
-- **Backup & Recovery:** Enable automated snapshots/point-in-time recovery on your managed PostgreSQL provider (Neon/Supabase) and bucket versioning/lifecycle policies on Cloudflare R2/S3. Re-running `init_db()` on an empty recovery DB restores schema cleanly without destructive drops.
-- **Known Limitations:**
-  - Module 2's baseline `RandomForestClassifier` is trained on synthetic development data (`rf_risk_v1.0_synthetic`), not validated historical crash records.
-  - Stage 1 `MDV6-yolov10-c.pt` detects `animal`, `person`, and `vehicle`; optional `face_bbox` localization requires `LOCALIZER_BACKEND=yoloe` (which downloads/caches `mobileclip_blt.ts`, 572 MB).
-  - Stage 2 Google SpeciesNet v4.0.2a (`always_crop_99710272_22x8_v12_epoch_00148.pt`, 2,498 labels across 873 mapped WILDLINK codes) uses supervised EfficientNetV2-M classification on 480×480 crops; ambiguous/low-light/blurry inputs or coarse family rollups abstain cleanly with `"Unknown species — insufficient visual evidence"` rather than forcing a COCO class.
-  - Illustration/artwork screening combines heuristic flat-fill/canvas analysis with Stage 2 quality checks and excludes flagged images from automated database detections, risk updates, and alerts.
-  - Module 6 recommendations are rule-based decision-support assessments requiring human engineering and ecological verification.
-
----
-
-## Multi-Stage Wildlife Detection & Species Identification
-
-1. **Evaluated & Bundled Models:**
-   - **Stage 1 Localization (`LOCALIZER_BACKEND=megadetector`, default):** **MegaDetector v6 Compact (`MDV6-yolov10-c.pt`, `5.49 MB`)** separates `animal` from `person` and `vehicle` cleanly on CPU. Configurable **Ultralytics YOLOE (`yoloe-11s-seg.pt`, `26.52 MB`)** and legacy **COCO YOLOv8n (`yolov8n.pt`, `6.25 MB`)** remain supported (`yolov8n.pt` raw labels alone are gated behind Stage 2 safety checks so tigers/leopards are never mislabeled as dogs).
-   - **Stage 2 Taxonomic Identification (`SPECIES_CLASSIFIER_BACKEND=speciesnet`, default):** **Google SpeciesNet v4.0.2a (`always_crop_99710272_22x8_v12_epoch_00148.pt`, `214 MB`, Apache 2.0)** with **`2,498` verified taxonomic labels** (mapped across **`873` distinct codes**, explicitly verifying coverage for `tiger`, `leopard`, `lion`, `elephant`, `deer`, `sambar`, `spotted_deer`, `wild_boar`, `bear`, `zebra`, `giraffe`, `rhino`, `moose`, `kangaroo`, plus domestic contrast classes `dog`, `cat`, `cattle`, `horse`, `sheep`). An optional **BioCLIP (`hf-hub:imageomics/bioclip`)** adapter is also implemented in [species_classifier.py](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/backend/app/ai/species_classifier.py).
-2. **Safety & Reliability Controls:**
-   - Unknown/blurry/low-contrast/missing-Stage-2 detections return `"Unknown species — insufficient visual evidence"` (`identification_status: "unknown_insufficient_evidence"`).
-   - Non-animal objects (`person`, `vehicle`) are filtered from wildlife detection alerts.
-   - Artwork/illustrations are flagged (`is_illustration_detected`) and never persist verified collision incidents or fire alerts.
-   - AI detections remain strictly separated from human-reviewed `wildlife_incidents` and store `model_name`, `model_version`, `stage1_model_name`, `stage2_model_name`, and provenance notes.
-3. **Hardware Requirements:**
-   - CPU inference runs on Windows/Linux (`~1.2 GB–1.8 GB` resident RAM when MegaDetector v6 + SpeciesNet v4.0.2a + PyTorch are loaded); **Render 512 MB Free Tier is insufficient**—deploy with **2 GB+ RAM** (e.g., Render Standard or Hugging Face Spaces Docker).
-
----
-
-- **Testing:** `40` backend tests (`test_module1.py`–`test_module8_production.py`, `test_global_expansion.py`, `test_multistage_detection.py`) and `9` frontend Vitest suite tests (`App.test.jsx`).
-
----
-
-## UI Polish Module (Fonts, Collapsible Filters, Dark Night Map & Responsive Layout)
-
-1. **Offline Bundled Typography (`@fontsource/inter`, `@fontsource/jetbrains-mono`):**
-   - [main.jsx](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/frontend/src/main.jsx) bundles `Inter` (`400`, `500`, `600`, `700`) and `JetBrains Mono` (`400`, `600`, `700`) directly into the Vite build without external font CDNs, with system fallbacks (`system-ui`, `-apple-system`, `Segoe UI`, `Roboto`, `ui-monospace`, `Consolas`).
-   - `Inter` renders general UI text; `JetBrains Mono` renders coordinates, ISO country codes, technical identifiers, and numeric KPIs.
-2. **Collapsible Global Filter Bar ([GlobalFilterBar.jsx](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/frontend/src/components/common/GlobalFilterBar.jsx)):**
-   - Accessible toggle button (`aria-expanded`, `aria-controls`, keyboard focusable) collapses the filter grid while preserving an active-filter count badge, compact summary pills (`Continent`, `Country`, `Species`, dates, etc.), and a `Reset Filters` action even when collapsed.
-   - All provenance banners and data-quality notices remain visible regardless of filter collapse state.
-3. **Dark Map / Night Monitoring Mode ([MapPage.jsx](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/frontend/src/pages/MapPage.jsx)):**
-   - Scoped strictly to the Interactive Map container (`Standard Map` default vs. `Dark Night Map`), leaving the surrounding application theme unchanged.
-   - **Standard Basemap:** OpenStreetMap Standard (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`, `&copy; OpenStreetMap contributors`, ODbL / OSM tile usage policy).
-   - **Dark Night Basemap:** CARTO Dark Matter (`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png`, `&copy; OpenStreetMap contributors &copy; CARTO`, free for non-commercial / prototyping fair use; commercial deployments or high-volume tile traffic require a CARTO license).
-   - Preserves Natural Earth boundaries (brightened stroke contrast in dark mode), risk corridor colors (`Low`, `Moderate`, `High`, `Critical`), detections, stations, hotspots, popups, and risk legend.
-4. **Responsive Layout Polish & Known Limitations:**
-   - Tightened vertical rhythm, added `overflow-x-hidden` and `min-w-0` grid safeguards, and adjusted responsive map height (`400px` mobile / `460px` tablet / `520px` desktop) for `1366×768`, `1280×720`, tablet, and mobile viewports.
-   - Live basemap tiles still require browser internet access to fetch raster tiles from OpenStreetMap or CARTO; bundled country boundary GeoJSON overlays and local UI fonts load completely offline.
-
----
-
-## Global Wildlife Road-Safety Intelligence Upgrade
-
-WILDLINK AI preserves Modules 1–8 and extends the platform globally:
-
-1. **Flexible Global Geographic Hierarchy (`geographic_regions` + normalized ISO columns):**
-   - Supports `World → Continent → Country (ISO 3166-1 alpha-2/alpha-3) → Flexible Administrative Region → District/County → Park/Reserve → Wildlife Corridor → Road Segment`.
-   - Countries without state/district structures attach parks, corridors, or coordinate incidents directly under their ISO country node without requiring administrative sub-levels.
-   - Startup executes idempotent non-destructive schema migration (`_ensure_global_columns`) for existing SQLite or PostgreSQL databases.
-2. **Global Country Boundary GeoJSON (`Natural Earth 1:110m Admin 0 Countries`):**
-   - Served via `GET /api/v1/geography/boundaries` from [ne_110m_admin_0_countries.geojson](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/backend/data/ne_110m_admin_0_countries.geojson) under **Public Domain (Natural Earth)**.
-   - Leaflet Map supports `"Zoom to World"`, country click inspection, geolocated detection markers, real segments, verified incidents, historical hotspots, and clear empty states where regions have zero ingested telemetry.
-3. **Reusable Cascading Filters & Honest Global Coverage (`GET /api/v1/geography/filters`, `GET /api/v1/geography/coverage`):**
-   - Filter across Continent, ISO Country, Admin Region, District/County, Park/Reserve, Wildlife Corridor, Species, Date range, and spatial `bbox` (`min_lng,min_lat,max_lng,max_lat`).
-   - Coverage metrics strictly separate **verified real incidents**, **unverified real reports**, and **synthetic development records**.
-4. **Globally Extensible Species Catalogue (`GET /api/v1/species`):**
-   - Documents regional species across Asia, Africa, Europe, North America, South America, and Australia/Oceania with collision hazard weights.
-   - Explicitly flags `yolo_coco_supported: true` **only** for the 10 standard COCO classes (`bird`, `cat`, `dog`, `horse`, `sheep`, `cow`/`cattle`, `elephant`, `bear`, `zebra`, `giraffe`) and marks non-COCO wildlife (deer, moose, elk, wild boar, kangaroo, wombat, jaguar, tapir, tiger, leopard, gaur) as requiring custom regional detector weights.
-5. **Lawful Data-Import & Registry Architecture (`GET /api/v1/integrations/sources`, `POST /api/v1/integrations/incidents/import`):**
-   - Tracks source URLs, license terms, coverage scope, verification policies, and limitations for Natural Earth (`active_bundled`), OpenStreetMap Overpass (`not_configured_interface_only`), WDPA Protected Planet (`not_configured_interface_only`), GBIF (`not_configured_interface_only`), Official Transport Portals (`configured_ready`), and Community Reports (`configured_ready` — never auto-verified).
-
----
-
-## Testing
-
+### 4. Automated Verification Commands
 ```powershell
-# Backend (Modules 1–4, 6, 7, 8 & Global Expansion)
-cd backend
-python -m pytest -v
+# Backend test suite (40 tests across Modules 1-8, Global Expansion, and Multi-Stage Detection)
+backend\.venv\Scripts\python.exe -m pytest -v backend\tests
 
-# Frontend
+# Frontend unit & integration tests + production Vite bundle
 cd frontend
 npm test
 npm run build
 ```
+
+---
+
+## Folder Structure
+
+```text
+WILDLINK-AI/
+├── README.md
+├── render.yaml                             # Render Blueprint (API-only free-tier safe defaults + PostgreSQL/S3 env schema)
+├── backend/
+│   ├── Dockerfile                          # Multi-mode Docker build (INSTALL_AI_DEPS=true|false, binds 0.0.0.0:$PORT)
+│   ├── .dockerignore                       # Excludes local DBs, uploads, tests, and external .pt/speciesnet weights
+│   ├── .env.example                        # Non-secret environment template
+│   ├── requirements.txt                    # Full backend + local AI dependencies
+│   ├── requirements-api.txt                # Slim API-only dependencies (no PyTorch, Ultralytics, or OpenCV)
+│   ├── artifacts/                          # Bundled risk_model.joblib + risk_model_metadata.json (weights gitignored)
+│   ├── data/
+│   │   ├── ne_110m_admin_0_countries.geojson
+│   │   ├── sample_dataset.json
+│   │   └── synthetic_risk_dataset.csv
+│   ├── app/
+│   │   ├── main.py                         # FastAPI lifecycle, outermost CORS middleware, /health
+│   │   ├── config.py                       # Environment configuration, explicit CORS & model paths
+│   │   ├── database.py                     # SQLite dev / psycopg v3 Postgres pool + production DB guard
+│   │   ├── seed.py                         # Non-destructive Global Natural Earth + optional synthetic dev seed
+│   │   ├── ai/                             # detector.py, species_classifier.py, image_quality.py, risk_model.py, feature_builder.py
+│   │   ├── api/v1/                         # cameras, road_segments, risk, detections, incidents, analytics, prevention, geography, integrations
+│   │   ├── models/                         # SQLAlchemy ORM models
+│   │   ├── schemas/                        # Pydantic request/response schemas
+│   │   └── services/                       # Domain orchestration, alert safety, storage, geography, species catalogue
+│   └── tests/                              # test_module1..8, test_global_expansion, test_multistage_detection (40 tests)
+└── frontend/
+    ├── vercel.json                         # Vercel SPA rewrites and security headers
+    ├── .env.example
+    ├── package.json
+    ├── vite.config.js
+    └── src/
+        ├── App.jsx
+        ├── main.jsx                        # Bundled offline @fontsource/inter & @fontsource/jetbrains-mono
+        ├── api/client.js                   # Typed fetch wrapper enforcing JSON/array API contracts
+        ├── components/                     # Layout shell, GlobalFilterBar, StatCard, Badge, Pagination, StateNotice
+        ├── pages/                          # DashboardPage, MapPage, DetectionLabPage, IncidentsPage, AnalyticsPage, PreventionPage
+        └── test/App.test.jsx               # Frontend Vitest test suite
+```
+
+---
+
+## Deployment Details
+
+| Service | Configuration & Environment Notes |
+| :--- | :--- |
+| **Frontend (Vercel)** | Deployed from `frontend/` with `vercel.json` handling SPA rewrites and security headers. Set `VITE_API_BASE_URL=https://wildlink-ai-api.onrender.com` (no trailing slash) in Vercel Environment Variables so `/api/v1/*` routes to Render rather than Vercel's HTML rewrite. |
+| **Backend (Render Docker)** | Configured in [render.yaml](render.yaml) with `rootDir: backend`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`, bound to `0.0.0.0:${PORT:-8000}`. Runs with `ENVIRONMENT=production`, `AI_DETECTION_ENABLED=false`, `DETECTOR_PIPELINE_MODE=api_only`, `YOLO_AUTO_DOWNLOAD=false`, `SEED_SAMPLE_DATA_ON_STARTUP=false`, and `CORS_ORIGINS` explicitly allowing both `https://wildlink-ai-frontend.vercel.app` and `https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app` (plus local origins without wildcards). |
+| **Database & Object Storage** | Production rejects local SQLite (`validate_production_database_url`) and requires an external managed PostgreSQL `DATABASE_URL` (e.g., Neon or Supabase, auto-normalized to `postgresql+psycopg://`) alongside external S3/Cloudflare R2 credentials (`STORAGE_BACKEND=s3`) so uploads and incidents never rely on ephemeral container disks. |
+
+---
+
+## Future Enhancements
+
+- **Remote High-RAM Inference Worker (`DETECTOR_PIPELINE_MODE=remote`):** Offload MegaDetector v6 + Google SpeciesNet v4.0.2a execution from the 512 MB Render Free API to an external Docker inference worker (e.g., 16 GB container host) over authenticated HTTPS so live cloud image detection works while keeping the main API lightweight.
+- **Render 2 GB+ Upgrade with Persistent Model Disk:** Alternatively run single-service multi-stage inference in production by provisioning a 2 GB+ RAM instance with an external model volume mounted at `MODEL_STORAGE_DIR`.
+- **Validated Historical Risk Retraining:** Replace synthetic Module 2 risk baselines with validated multi-country transportation and ecological collision datasets as verified records accumulate.
+- **External Biodiversity Connector Implementations:** Activate the pre-modeled Overpass (OSM road tags), WDPA Protected Planet, and GBIF connector interfaces with proper API keys and rate-limit compliance.
+
+---
+
+## Developer Information
+
+- **Repository Maintainer:** `yasaswinikaluva-24` — https://github.com/yasaswinikaluva-24
+- **Project Repository:** https://github.com/yasaswinikaluva-24/WILDLINK-AI
+- **Issues & Contributions:** Open an issue or pull request on GitHub referencing the module (`frontend/`, `backend/`, or deployment config) and include verification steps.
