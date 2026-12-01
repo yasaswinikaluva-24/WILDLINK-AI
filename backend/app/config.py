@@ -10,6 +10,28 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 
+DEFAULT_CORS_ORIGINS = ",".join(
+    (
+        "https://wildlink-ai-frontend.vercel.app",
+        "https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    )
+)
+
+
+def parse_cors_origins(raw_origins: str) -> list[str]:
+    """Parse comma-separated CORS origins cleanly while stripping quotes and trailing slashes."""
+    cleaned: list[str] = []
+    for origin in raw_origins.split(","):
+        normalized = origin.strip().strip("\"'").rstrip("/")
+        if normalized and normalized not in cleaned:
+            cleaned.append(normalized)
+    return cleaned
+
+
 @dataclass(frozen=True)
 class Settings:
     """Centralized application settings loaded from environment variables."""
@@ -124,14 +146,9 @@ class Settings:
     )
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
     cors_origins: list[str] = field(
-        default_factory=lambda: [
-            origin.strip().rstrip("/")
-            for origin in os.getenv(
-                "CORS_ORIGINS",
-                "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
-            ).split(",")
-            if origin.strip()
-        ]
+        default_factory=lambda: parse_cors_origins(
+            os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+        )
     )
 
     allow_sqlite_in_production: bool = (
@@ -147,13 +164,18 @@ class Settings:
         return self.ai_detection_enabled and self.detector_pipeline_mode != "api_only"
 
 
-def validate_cors_origins(origins: list[str], *, is_production: bool) -> list[str]:
-    """Reject wildcard CORS origins in production environments."""
-    if is_production:
-        if not origins or any(origin == "*" for origin in origins):
-            raise ValueError(
-                "CORS_ORIGINS must list explicit origin URLs (no '*') when ENVIRONMENT=production."
-            )
+def validate_cors_origins(
+    origins: list[str], *, is_production: bool, allow_credentials: bool = True
+) -> list[str]:
+    """Reject empty production lists and wildcard '*' origins when credentials are enabled."""
+    if any(origin == "*" for origin in origins) and (is_production or allow_credentials):
+        raise ValueError(
+            "CORS_ORIGINS must list explicit origin URLs (no '*') when ENVIRONMENT=production or credentials are enabled."
+        )
+    if is_production and not origins:
+        raise ValueError(
+            "CORS_ORIGINS must list explicit origin URLs (no '*') when ENVIRONMENT=production."
+        )
     return origins
 
 

@@ -83,14 +83,6 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         lifespan=lifespan if enable_lifespan else None,
     )
 
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-    )
-
     @application.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
@@ -98,6 +90,15 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
+
+    # Register CORSMiddleware after HTTP middlewares so it executes outermost on all responses/preflights.
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
 
     @application.exception_handler(SQLAlchemyError)
     async def handle_database_error(_request: Request, exc: SQLAlchemyError) -> JSONResponse:

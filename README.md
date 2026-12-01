@@ -79,7 +79,7 @@ Open `http://127.0.0.1:5173`.
   - For live multi-stage SpeciesNet + MegaDetector inference on Render, upgrade to a **2 GB+ RAM plan** (e.g., Render Standard 2 GB) with an attached Persistent Disk, mount external model weights outside GitHub (`MODEL_STORAGE_DIR`, `MEGADETECTOR_MODEL_PATH`, `SPECIESNET_DIR`), and set `AI_DETECTION_ENABLED=true`, `DETECTOR_PIPELINE_MODE=multistage`.
 - **Render Blueprint Settings ([render.yaml](file:///C:/Users/Lenovo/OneDrive/Desktop/WILDLINK-AI/render.yaml)):**
   - `runtime: docker`, `rootDir: backend`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`, server bound via `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`.
-  - When `ENVIRONMENT=production`, `validate_production_database_url` rejects local SQLite unless `ALLOW_SQLITE_IN_PRODUCTION=true`, and `validate_cors_origins` rejects empty/wildcard (`*`) `CORS_ORIGINS`. Set `CORS_ORIGINS` to your exact Vercel domain (e.g., `https://wildlink-ai.vercel.app`).
+  - When `ENVIRONMENT=production`, `validate_production_database_url` rejects local SQLite unless `ALLOW_SQLITE_IN_PRODUCTION=true`, and `validate_cors_origins` rejects empty/wildcard (`*`) `CORS_ORIGINS`. `DEFAULT_CORS_ORIGINS` and `render.yaml` explicitly permit both `https://wildlink-ai-frontend.vercel.app` and `https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app` alongside local development origins.
 
 ### 4. Frontend Deployment (Vercel)
 - Deploy the `frontend/` directory to Vercel (`frontend/vercel.json` configures Vite build, SPA catch-all rewrites so refreshing `/map`, `/detections`, `/incidents`, `/analytics`, `/prevention` never returns `404`, and security headers).
@@ -116,7 +116,7 @@ Open `http://127.0.0.1:5173`.
 
 ---
 
-- **Testing:** `39` backend tests (`test_module1.py`–`test_module8_production.py`, `test_global_expansion.py`, `test_multistage_detection.py`) and `8` frontend Vitest suite tests (`App.test.jsx`).
+- **Testing:** `40` backend tests (`test_module1.py`–`test_module8_production.py`, `test_global_expansion.py`, `test_multistage_detection.py`) and `9` frontend Vitest suite tests (`App.test.jsx`).
 
 ---
 

@@ -458,3 +458,126 @@ assert not any(mod in sys.modules for mod in BLOCKED), (
     report = analyze_image_quality(pil_image=rgb_img)
     assert report.width == 160
     assert "cv2" in sys.modules
+
+
+def test_vercel_production_and_local_cors_preflight_and_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifies CORS preflight OPTIONS and API requests for both Vercel origins and local dev."""
+    from app import main as main_module
+    from app.config import DEFAULT_CORS_ORIGINS, parse_cors_origins
+
+    # Parse helper cleanly strips quotes, whitespace, and trailing slashes without wildcards
+    parsed = parse_cors_origins(
+        ' "https://wildlink-ai-frontend.vercel.app/", https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app '
+    )
+    assert parsed == [
+        "https://wildlink-ai-frontend.vercel.app",
+        "https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app",
+    ]
+    with pytest.raises(ValueError, match="no '\\*'"):
+        validate_cors_origins(["*"], is_production=False, allow_credentials=True)
+
+    # Confirm default production + local origins include both Vercel URLs & local dev without wildcard
+    defaults = parse_cors_origins(DEFAULT_CORS_ORIGINS)
+    assert "https://wildlink-ai-frontend.vercel.app" in defaults
+    assert "https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app" in defaults
+    assert "http://localhost:5173" in defaults
+    assert "http://127.0.0.1:5173" in defaults
+    assert "*" not in defaults
+
+    db_file = tmp_path / "cors_prod.db"
+    test_engine = create_db_engine(f"sqlite:///{db_file.as_posix()}")
+    TestingSessionLocal = sessionmaker(
+        autocommit=False, autoflush=False, bind=test_engine, class_=Session
+    )
+    import app.models  # noqa: F401
+
+    Base.metadata.create_all(bind=test_engine)
+    with TestingSessionLocal() as db:
+        seed_sample_data(db)
+
+    monkeypatch.setattr(
+        main_module,
+        "settings",
+        replace(
+            settings,
+            environment="production",
+            database_url="postgresql://user:pass@db.example.com:5432/wildlink?sslmode=require",
+            cors_origins=defaults,
+        ),
+    )
+
+    test_app = create_app(enable_lifespan=False)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    test_app.dependency_overrides[get_db] = override_get_db
+
+    allowed_origins = [
+        "https://wildlink-ai-frontend.vercel.app",
+        "https://wildlink-ai-frontend-1eyiw9k5n-yasaswini-kaluva.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    with TestClient(test_app) as client:
+        for origin in allowed_origins:
+            # Preflight OPTIONS across allowed HTTP methods & Content-Type header
+            for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+                opt = client.options(
+                    "/api/v1/cameras",
+                    headers={
+                        "Origin": origin,
+                        "Access-Control-Request-Method": method,
+                        "Access-Control-Request-Headers": "Content-Type, Authorization",
+                    },
+                )
+                assert opt.status_code == 200
+                assert opt.headers.get("access-control-allow-origin") == origin
+                assert opt.headers.get("access-control-allow-credentials") == "true"
+                allow_methods = opt.headers.get("access-control-allow-methods", "")
+                for expected_method in ("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"):
+                    assert expected_method in allow_methods
+
+            # Actual GET request to /api/v1/cameras & /health
+            cam_resp = client.get("/api/v1/cameras", headers={"Origin": origin})
+            assert cam_resp.status_code == 200
+            assert isinstance(cam_resp.json(), list)
+            assert cam_resp.headers.get("access-control-allow-origin") == origin
+            assert cam_resp.headers.get("access-control-allow-credentials") == "true"
+
+            health_resp = client.get("/health", headers={"Origin": origin})
+            assert health_resp.status_code == 200
+            assert health_resp.headers.get("access-control-allow-origin") == origin
+
+            # Actual POST request (risk predict) from production Vercel origin
+            post_resp = client.post(
+                "/api/v1/risk/predict",
+                json={"road_segment_id": 1, "weather_condition": "clear"},
+                headers={"Origin": origin},
+            )
+            assert post_resp.status_code == 200
+            assert post_resp.headers.get("access-control-allow-origin") == origin
+
+        # Untrusted third-party origin MUST NOT be allowed
+        blocked_opt = client.options(
+            "/api/v1/cameras",
+            headers={
+                "Origin": "https://untrusted.example.com",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert "access-control-allow-origin" not in blocked_opt.headers
+        blocked_get = client.get(
+            "/api/v1/cameras", headers={"Origin": "https://untrusted.example.com"}
+        )
+        assert blocked_get.status_code == 200
+        assert "access-control-allow-origin" not in blocked_get.headers
+
+    test_engine.dispose()
