@@ -16,4 +16,6 @@ class HealthResponse(BaseModel):
     storage_backend: str = "local"
     risk_model_loaded: bool = False
     yolo_model_loaded: bool = False
+    ai_detection_enabled: bool = True
+    detector_pipeline_mode: str = "multistage"
     timestamp: datetime

@@ -26,6 +26,9 @@ class Settings:
     natural_earth_countries_path: Path = BASE_DIR / "data" / "ne_110m_admin_0_countries.geojson"
     synthetic_risk_dataset_path: Path = BASE_DIR / "data" / "synthetic_risk_dataset.csv"
     artifacts_dir: Path = BASE_DIR / "artifacts"
+    model_storage_dir: Path = Path(
+        os.getenv("MODEL_STORAGE_DIR", str(BASE_DIR / "artifacts"))
+    )
     upload_dir: Path = BASE_DIR / "data" / "uploads"
     storage_backend: str = os.getenv("STORAGE_BACKEND", "local").strip().lower()
     s3_bucket_name: str = os.getenv("S3_BUCKET_NAME", "").strip()
@@ -37,7 +40,8 @@ class Settings:
     risk_model_path: Path = BASE_DIR / "artifacts" / "risk_model.joblib"
     risk_model_metadata_path: Path = BASE_DIR / "artifacts" / "risk_model_metadata.json"
     yolo_model_path: str = os.getenv(
-        "YOLO_MODEL_PATH", str(BASE_DIR / "artifacts" / "yolov8n.pt")
+        "YOLO_MODEL_PATH",
+        str(Path(os.getenv("MODEL_STORAGE_DIR", str(BASE_DIR / "artifacts"))) / "yolov8n.pt"),
     )
     yolo_confidence_threshold: float = float(
         os.getenv("YOLO_CONFIDENCE_THRESHOLD", "0.35")
@@ -49,21 +53,29 @@ class Settings:
     yolo_preload_on_startup: bool = (
         os.getenv("YOLO_PRELOAD_ON_STARTUP", "false").lower() == "true"
     )
+    ai_detection_enabled: bool = (
+        os.getenv("AI_DETECTION_ENABLED", "true").lower() == "true"
+    )
     detector_pipeline_mode: str = os.getenv(
         "DETECTOR_PIPELINE_MODE", "multistage"
     ).strip().lower()
     localizer_backend: str = os.getenv("LOCALIZER_BACKEND", "megadetector").strip().lower()
     megadetector_model_path: str = os.getenv(
-        "MEGADETECTOR_MODEL_PATH", str(BASE_DIR / "artifacts" / "MDV6-yolov10-c.pt")
+        "MEGADETECTOR_MODEL_PATH",
+        str(Path(os.getenv("MODEL_STORAGE_DIR", str(BASE_DIR / "artifacts"))) / "MDV6-yolov10-c.pt"),
     )
     yoloe_model_path: str = os.getenv(
-        "YOLOE_MODEL_PATH", str(BASE_DIR / "artifacts" / "yoloe-11s-seg.pt")
+        "YOLOE_MODEL_PATH",
+        str(Path(os.getenv("MODEL_STORAGE_DIR", str(BASE_DIR / "artifacts"))) / "yoloe-11s-seg.pt"),
     )
     species_classifier_backend: str = os.getenv(
         "SPECIES_CLASSIFIER_BACKEND", "speciesnet"
     ).strip().lower()
     speciesnet_dir: Path = Path(
-        os.getenv("SPECIESNET_DIR", str(BASE_DIR / "artifacts" / "speciesnet"))
+        os.getenv(
+            "SPECIESNET_DIR",
+            str(Path(os.getenv("MODEL_STORAGE_DIR", str(BASE_DIR / "artifacts"))) / "speciesnet"),
+        )
     )
     speciesnet_model_filename: str = os.getenv(
         "SPECIESNET_MODEL_FILENAME",
@@ -122,9 +134,17 @@ class Settings:
         ]
     )
 
+    allow_sqlite_in_production: bool = (
+        os.getenv("ALLOW_SQLITE_IN_PRODUCTION", "false").lower() == "true"
+    )
+
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def is_ai_detection_active(self) -> bool:
+        return self.ai_detection_enabled and self.detector_pipeline_mode != "api_only"
 
 
 def validate_cors_origins(origins: list[str], *, is_production: bool) -> list[str]:

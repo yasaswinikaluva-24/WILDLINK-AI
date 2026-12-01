@@ -1,8 +1,15 @@
 # Render Blueprint for WILDLINK AI FastAPI Backend
-# Note on Free Tier RAM: Render Free web services provide 512 MB RAM and an ephemeral filesystem.
-# Because PyTorch + Ultralytics YOLO + Scikit-learn often exceed 512 MB RAM during inference,
-# use a 2 GB+ plan (e.g. Render Standard or Hugging Face Spaces 16 GB Docker tier) for reliable YOLO inference,
-# and pair with external managed PostgreSQL (Neon/Supabase) + Cloudflare R2/S3 (STORAGE_BACKEND=s3).
+#
+# Memory & AI Model Notes:
+# - Render Free provides 512 MB RAM and an ephemeral container filesystem.
+# - Measured resident RAM in API-only mode (FastAPI + DB + Risk RandomForest): ~180 MB RSS (safe on Free 512 MB).
+# - Measured resident RAM for MegaDetector v6 + Google SpeciesNet v4.0.2a: ~710-804 MB RSS (~1.8 GB commit);
+#   therefore live vision inference MUST NOT be enabled on Render Free 512 MB and requires a 2 GB+ plan
+#   (e.g., Render Standard 2 GB) with external model storage configured via MODEL_STORAGE_DIR /
+#   MEGADETECTOR_MODEL_PATH / SPECIESNET_DIR (never committed to GitHub).
+# - Default settings below configure a safe API-only production service paired with managed PostgreSQL
+#   and S3/R2 object storage. Switch AI_DETECTION_ENABLED=true and DETECTOR_PIPELINE_MODE=multistage
+#   only after upgrading to 2 GB+ RAM and mounting/providing model weights.
 
 services:
   - type: web
@@ -20,8 +27,18 @@ services:
         value: "false"
       - key: AUTO_TRAIN_RISK_MODEL_ON_STARTUP
         value: "true"
+      - key: AI_DETECTION_ENABLED
+        value: "false"
+      - key: DETECTOR_PIPELINE_MODE
+        value: api_only
+      - key: LOCALIZER_BACKEND
+        value: megadetector
+      - key: SPECIES_CLASSIFIER_BACKEND
+        value: speciesnet
+      - key: MODEL_STORAGE_DIR
+        value: /var/data/models
       - key: YOLO_AUTO_DOWNLOAD
-        value: "true"
+        value: "false"
       - key: YOLO_PRELOAD_ON_STARTUP
         value: "false"
       - key: STORAGE_BACKEND

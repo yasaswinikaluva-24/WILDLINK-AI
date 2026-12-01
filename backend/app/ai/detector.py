@@ -286,6 +286,7 @@ class YoloAnimalDetector:
         classifier: BaseSpeciesClassifier | None = None,
         enable_stage2: bool | None = None,
         detect_faces: bool | None = None,
+        ai_enabled: bool | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._model: Any = None
@@ -293,6 +294,7 @@ class YoloAnimalDetector:
         self._active_localizer_type: str = "unloaded"
         self._active_model_name: str = ""
         self._cached_import_error: str | None = None
+        self._ai_enabled_override = ai_enabled
 
         self.model_path = model_path or settings.yolo_model_path
         self.explicit_model_override = model_path is not None
@@ -329,6 +331,21 @@ class YoloAnimalDetector:
     @property
     def is_loaded(self) -> bool:
         return self._model is not None
+
+    @property
+    def is_ai_enabled(self) -> bool:
+        if self._ai_enabled_override is not None:
+            return self._ai_enabled_override
+        return settings.is_ai_detection_active
+
+    def _ensure_ai_enabled(self) -> None:
+        if not self.is_ai_enabled:
+            raise YoloModelUnavailableError(
+                "Wildlife AI vision inference is disabled in API-only mode "
+                "(AI_DETECTION_ENABLED=false or DETECTOR_PIPELINE_MODE=api_only). "
+                "Core WILDLINK APIs (incidents, map, geography, risk estimation, prevention, analytics) remain operational; "
+                "enable AI inference on a 2 GB+ RAM instance with external MegaDetector and SpeciesNet weights configured."
+            )
 
     @staticmethod
     def _infer_kind_from_filename(filename: str) -> str:
@@ -378,12 +395,14 @@ class YoloAnimalDetector:
             return "yolo_coco", str(yolo_candidate)
 
         raise YoloModelUnavailableError(
-            "Stage 1 detector weights not found locally (checked MDV6-yolov10-c.pt, yoloe-11s-seg.pt, and yolov8n.pt). "
-            "Place valid weights under backend/artifacts/ or enable YOLO_AUTO_DOWNLOAD=true."
+            "Stage 1 detector weights not found at configured external model locations "
+            "(checked MEGADETECTOR_MODEL_PATH, YOLOE_MODEL_PATH, YOLO_MODEL_PATH, and MODEL_STORAGE_DIR). "
+            "Mount or provide external weights under MODEL_STORAGE_DIR (or run in API-only mode with AI_DETECTION_ENABLED=false)."
         )
 
     def load_model(self) -> Any:
         """Load Stage 1 localization model (MegaDetector v6 / YOLOE / YOLO fallback)."""
+        self._ensure_ai_enabled()
         with self._lock:
             if self._model is not None:
                 return self._model
@@ -520,6 +539,7 @@ class YoloAnimalDetector:
         confidence_threshold: float | None = None,
     ) -> YoloInferenceOutput:
         """Run Stage 1 localization + Stage 2 species identification with uncertainty safety gates."""
+        self._ensure_ai_enabled()
         conf = (
             confidence_threshold
             if confidence_threshold is not None

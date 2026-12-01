@@ -15,7 +15,12 @@ from app.ai.detector import YoloModelUnavailableError, yolo_animal_detector
 from app.ai.risk_model import risk_model_service
 from app.api.v1.router import api_v1_router
 from app.config import settings, validate_cors_origins
-from app.database import SessionLocal, get_db, init_db
+from app.database import (
+    SessionLocal,
+    get_db,
+    init_db,
+    validate_production_database_url,
+)
 from app.schemas.health import HealthResponse
 from app.seed import ensure_global_reference_data, seed_sample_data
 from app.services.risk_service import ensure_risk_model_ready
@@ -39,22 +44,35 @@ async def lifespan(_app: FastAPI):
                 logger.info("Seeded synthetic sample dataset into empty database.")
     ensure_risk_model_ready()
     if settings.yolo_preload_on_startup:
-        try:
-            yolo_animal_detector.load_model()
-            logger.info("Preloaded Stage 1 wildlife detection weights on startup.")
-            if yolo_animal_detector.enable_stage2:
-                try:
-                    yolo_animal_detector._classifier.load_model()  # type: ignore[attr-defined]
-                    logger.info("Preloaded Stage 2 species classifier on startup.")
-                except Exception as cls_exc:
-                    logger.warning("Stage 2 classifier preload skipped/unavailable: %s", cls_exc)
-        except YoloModelUnavailableError as exc:
-            logger.warning("YOLO preload skipped/unavailable: %s", exc)
+        if not settings.is_ai_detection_active:
+            logger.info(
+                "API-only mode active (AI_DETECTION_ENABLED=%s, DETECTOR_PIPELINE_MODE=%s); "
+                "skipping Stage 1 / Stage 2 vision model preload.",
+                settings.ai_detection_enabled,
+                settings.detector_pipeline_mode,
+            )
+        else:
+            try:
+                yolo_animal_detector.load_model()
+                logger.info("Preloaded Stage 1 wildlife detection weights on startup.")
+                if yolo_animal_detector.enable_stage2:
+                    try:
+                        yolo_animal_detector._classifier.load_model()  # type: ignore[attr-defined]
+                        logger.info("Preloaded Stage 2 species classifier on startup.")
+                    except Exception as cls_exc:
+                        logger.warning("Stage 2 classifier preload skipped/unavailable: %s", cls_exc)
+            except YoloModelUnavailableError as exc:
+                logger.warning("YOLO preload skipped/unavailable: %s", exc)
     yield
 
 
 def create_app(enable_lifespan: bool = True) -> FastAPI:
     """Create and configure the FastAPI application instance."""
+    validate_production_database_url(
+        settings.database_url,
+        is_production=settings.is_production,
+        allow_sqlite=settings.allow_sqlite_in_production,
+    )
     allowed_origins = validate_cors_origins(
         settings.cors_origins, is_production=settings.is_production
     )
@@ -110,6 +128,8 @@ def create_app(enable_lifespan: bool = True) -> FastAPI:
             storage_backend=settings.storage_backend,
             risk_model_loaded=risk_model_service.is_loaded,
             yolo_model_loaded=yolo_animal_detector.is_loaded,
+            ai_detection_enabled=settings.is_ai_detection_active,
+            detector_pipeline_mode=settings.detector_pipeline_mode,
             timestamp=datetime.now(timezone.utc),
         )
 

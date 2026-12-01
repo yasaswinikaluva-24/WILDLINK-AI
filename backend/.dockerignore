@@ -11,4 +11,15 @@ data/*.sqlite*
 data/uploads/*
 !data/uploads/.gitkeep
 artifacts/.ultralytics/
+artifacts/.hf_cache/
+artifacts/*.pt
+artifacts/**/*.pt
+artifacts/*.pth
+artifacts/**/*.pth
+artifacts/*.onnx
+artifacts/**/*.onnx
+artifacts/*.safetensors
+artifacts/**/*.safetensors
+artifacts/mobileclip_blt.ts
+artifacts/speciesnet/
 tests/

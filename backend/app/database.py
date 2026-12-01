@@ -24,6 +24,23 @@ def normalize_database_url(database_url: str) -> str:
     return url
 
 
+def validate_production_database_url(
+    database_url: str,
+    *,
+    is_production: bool,
+    allow_sqlite: bool = False,
+) -> str:
+    """Reject ephemeral local SQLite in production unless explicitly overridden."""
+    normalized = normalize_database_url(database_url)
+    if is_production and normalized.startswith("sqlite") and not allow_sqlite:
+        raise ValueError(
+            "ENVIRONMENT=production requires an external PostgreSQL DATABASE_URL "
+            "(Neon, Supabase, or Render PostgreSQL). Local SQLite storage is ephemeral; "
+            "configure DATABASE_URL or explicitly set ALLOW_SQLITE_IN_PRODUCTION=true for local container tests."
+        )
+    return normalized
+
+
 def _ensure_sqlite_directory(database_url: str) -> None:
     """Ensure the parent directory for a file-based SQLite database exists."""
     prefix = "sqlite:///"

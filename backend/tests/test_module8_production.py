@@ -217,3 +217,133 @@ def test_deployment_configuration_files_present_and_valid() -> None:
     env_text = env_example_path.read_text(encoding="utf-8")
     assert "DATABASE_URL=" in env_text
     assert "STORAGE_BACKEND=" in env_text
+    assert "AI_DETECTION_ENABLED=" in env_text
+    assert "MODEL_STORAGE_DIR=" in env_text
+
+
+def test_render_deployment_readiness_db_guard_api_only_and_docker_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifies production DB guard, API-only 503 fallback, and Render rootDir Docker context."""
+    from app.ai.detector import YoloAnimalDetector, YoloModelUnavailableError
+    from app.database import validate_production_database_url
+    from app.services import detection_service
+
+    # 1. Production DB guardrail rejects ephemeral SQLite unless explicitly overridden
+    with pytest.raises(ValueError, match="PostgreSQL DATABASE_URL"):
+        validate_production_database_url(
+            "sqlite:///./data/wildlink.db", is_production=True, allow_sqlite=False
+        )
+    assert (
+        validate_production_database_url(
+            "postgres://u:p@db.neon.tech:5432/wildlink?sslmode=require",
+            is_production=True,
+        )
+        == "postgresql+psycopg://u:p@db.neon.tech:5432/wildlink?sslmode=require"
+    )
+    assert (
+        validate_production_database_url(
+            "sqlite:///./data/wildlink.db", is_production=True, allow_sqlite=True
+        )
+        == "sqlite:///./data/wildlink.db"
+    )
+
+    # 2. API-only mode raises clean unavailable error without loading PyTorch and yields 503 on upload
+    api_only_detector = YoloAnimalDetector(ai_enabled=False)
+    sample_img = tmp_path / "sample.jpg"
+    sample_img.write_bytes(_jpeg_bytes())
+    with pytest.raises(YoloModelUnavailableError, match="API-only mode"):
+        api_only_detector.detect_image(sample_img)
+
+    db_file = tmp_path / "api_only.db"
+    test_engine = create_db_engine(f"sqlite:///{db_file.as_posix()}")
+    TestingSessionLocal = sessionmaker(
+        autocommit=False, autoflush=False, bind=test_engine, class_=Session
+    )
+    import app.models  # noqa: F401
+    from app.ai import risk_model as risk_model_module
+
+    Base.metadata.create_all(bind=test_engine)
+    with TestingSessionLocal() as db:
+        seed_sample_data(db)
+
+    risk_model_module.risk_model_service.load_or_train(
+        dataset_path=tmp_path / "synthetic_risk.csv",
+        model_path=tmp_path / "artifacts" / "risk_model.joblib",
+        metadata_path=tmp_path / "artifacts" / "risk_model_metadata.json",
+        allowed_dir=tmp_path / "artifacts",
+        auto_train=True,
+    )
+
+    monkeypatch.setattr(
+        "app.api.v1.detections.process_image_detection_upload",
+        lambda db, **kwargs: detection_service.process_image_detection_upload(
+            db, detector=api_only_detector, **kwargs
+        ),
+    )
+
+    from app import main as main_module
+
+    monkeypatch.setattr(
+        main_module,
+        "settings",
+        replace(
+            settings,
+            ai_detection_enabled=False,
+            detector_pipeline_mode="api_only",
+        ),
+    )
+
+    test_app = create_app(enable_lifespan=False)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    test_app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(test_app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_json = health.json()
+        assert h_json["ai_detection_enabled"] is False
+        assert h_json["detector_pipeline_mode"] == "api_only"
+        assert h_json["risk_model_loaded"] is True
+
+        geo = client.get("/api/v1/geography/boundaries")
+        assert geo.status_code == 200
+
+        upload_resp = client.post(
+            "/api/v1/detections/upload",
+            files={"file": ("cam.jpg", _jpeg_bytes(), "image/jpeg")},
+        )
+        assert upload_resp.status_code == 503
+        assert "API-only mode" in upload_resp.json()["detail"]
+
+    test_engine.dispose()
+
+    # 3. Verify every Dockerfile COPY source resolves inside backend/ (Render rootDir: backend)
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    backend_dir = repo_root / "backend"
+    dockerfile_text = (backend_dir / "Dockerfile").read_text(encoding="utf-8")
+    dockerignore_text = (backend_dir / ".dockerignore").read_text(encoding="utf-8")
+    render_text = (repo_root / "render.yaml").read_text(encoding="utf-8")
+
+    assert "--host 0.0.0.0 --port ${PORT:-8000}" in dockerfile_text
+    assert "ne_110m_admin_0_countries.geojson" in dockerfile_text
+    assert "risk_model.joblib" in dockerfile_text
+    assert "requirements-api.txt" in dockerfile_text
+    assert "artifacts/*.pt" in dockerignore_text
+    assert "artifacts/speciesnet/" in dockerignore_text
+    assert "rootDir: backend" in render_text
+    assert "AI_DETECTION_ENABLED" in render_text
+
+    for line in dockerfile_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("COPY "):
+            tokens = stripped.split()[1:-1]
+            for src in tokens:
+                assert (backend_dir / src).exists(), f"Missing Dockerfile COPY source: {src}"
